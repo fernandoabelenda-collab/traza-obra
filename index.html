@@ -2336,7 +2336,7 @@ A.importarProduccion=function(){
   if(d1>d2){ toast('Ese periodo es futuro; solo se importa hasta hoy.'); return; }
   if(!confirm('¿Importar producción de '+fmtCorto(d1)+' a '+fmtCorto(d2)+'?\nRellenará PRODUCCIÓN € (sobrescribe) y marcará Recibido en las líneas que casen.')) return;
   toast('Leyendo producción…');
-  SB.from('produccion').select('fecha,cliente,tecnico,importe,es_navantia,astillero').gte('fecha',d1).lte('fecha',d2).then(function(r){
+  SB.from('produccion').select('fecha,cliente,tecnico,proyecto,importe,es_navantia,astillero').gte('fecha',d1).lte('fecha',d2).then(function(r){
     if(r.error) throw r.error;
     var groups={};
     (r.data||[]).forEach(function(x){
