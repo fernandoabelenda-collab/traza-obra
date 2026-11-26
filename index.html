@@ -2294,18 +2294,18 @@ function _tecSet(s){ return splitTecnicos(s).map(function(t){return normNom(t);}
 function _centroProd(ast){ var a=String(ast||'').trim().toUpperCase(); if(a==='SF') return 'SAN FERNANDO'; if(a==='PR') return 'PUERTO REAL'; return ''; }
 A.exportInforme=function(){
   var R=window.__impRep; if(!R){ toast('No hay informe.'); return; }
-  var H=['Estado','Fecha','Técnico','Cliente','Centro','Producción €','Motivo'];
+  var H=['Estado','Fecha','Técnico','Cliente','Proyecto','Centro','Producción €','Motivo'];
   var rows=[];
-  R.noc.forEach(function(u){ rows.push(['No casada',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.centro||'',(Number(u.g.imp)||0),u.err||'no existe esa línea en Planificación']); });
-  R.amb.forEach(function(u){ rows.push(['Ambigua',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.centro||'',(Number(u.g.imp)||0),u.n+' líneas posibles']); });
-  R.rell.forEach(function(u){ rows.push(['Rellenada',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.centro||'',(Number(u.g.imp)||0),'OK']); });
+  R.noc.forEach(function(u){ rows.push(['No casada',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.proy||'',u.g.centro||'',(Number(u.g.imp)||0),u.err||'no existe esa línea en Planificación']); });
+  R.amb.forEach(function(u){ rows.push(['Ambigua',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.proy||'',u.g.centro||'',(Number(u.g.imp)||0),u.n+' líneas posibles']); });
+  R.rell.forEach(function(u){ rows.push(['Rellenada',fmtCorto(u.g.fecha),u.g.tecMuestra,u.g.cliMuestra,u.g.proy||'',u.g.centro||'',(Number(u.g.imp)||0),'OK']); });
   if(!rows.length){ toast('Nada que exportar.'); return; }
   _descargaXLSX('IMPORTAR_PRODUCCION_'+R.d1+'_'+R.d2+'.xlsx', H, rows);
   toast('Informe exportado a Excel.');
 };
 A.imprimirInforme=function(){
   var R=window.__impRep; if(!R){ toast('No hay informe.'); return; }
-  var fila=function(est,u,mot){ var g=u.g; return '<tr><td>'+esc(est)+'</td><td>'+esc(fmtCorto(g.fecha))+'</td><td>'+esc(g.tecMuestra)+'</td><td>'+esc(g.cliMuestra)+'</td><td>'+esc(g.centro||'')+'</td><td style="text-align:right">'+(Number(g.imp)||0).toFixed(2)+' €</td><td>'+esc(mot)+'</td></tr>'; };
+  var fila=function(est,u,mot){ var g=u.g; return '<tr><td>'+esc(est)+'</td><td>'+esc(fmtCorto(g.fecha))+'</td><td>'+esc(g.tecMuestra)+'</td><td>'+esc(g.cliMuestra)+'</td><td>'+esc(g.proy||'')+'</td><td>'+esc(g.centro||'')+'</td><td style="text-align:right">'+(Number(g.imp)||0).toFixed(2)+' €</td><td>'+esc(mot)+'</td></tr>'; };
   var rows=R.noc.map(function(u){return fila('No casada',u,u.err||'no existe esa línea en Planificación');}).join('')
           +R.amb.map(function(u){return fila('Ambigua',u,u.n+' líneas posibles');}).join('');
   if(!rows){ toast('No hay no casadas ni ambiguas que imprimir.'); return; }
@@ -2313,7 +2313,7 @@ A.imprimirInforme=function(){
     +'<style>body{font-family:Arial,Helvetica,sans-serif;font-size:12px;padding:16px;color:#111}h2{margin:0 0 4px}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:#eee}</style></head><body>'
     +'<h2>Control de Facturación · Apuntes NO casados / ambiguos</h2>'
     +'<div>Periodo: '+esc(fmtCorto(R.d1))+' \u2192 '+esc(fmtCorto(R.d2))+' &nbsp;·&nbsp; No casadas: <b>'+R.noc.length+'</b> &nbsp;·&nbsp; Ambiguas: <b>'+R.amb.length+'</b></div>'
-    +'<table><thead><tr><th>Estado</th><th>Fecha</th><th>Técnico</th><th>Cliente</th><th>Centro</th><th>Producción €</th><th>Motivo</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
+    +'<table><thead><tr><th>Estado</th><th>Fecha</th><th>Técnico</th><th>Cliente</th><th>Proyecto</th><th>Centro</th><th>Producción €</th><th>Motivo</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>';
   var w=window.open('','_blank'); if(!w){ toast('Permite ventanas emergentes para imprimir.'); return; }
   w.document.write(html); w.document.close(); w.focus(); setTimeout(function(){ try{w.print();}catch(e){} }, 350);
 };
@@ -2323,8 +2323,8 @@ function _informeImport(rell,amb,noc,d1,d2){
   var head='<div class="grid3">'+k('g','Rellenadas',rell.length,'prod € + recibido')+k(amb.length?'w':'','Ambiguas',amb.length,'varias líneas')+k(noc.length?'w':'','No casadas',noc.length,'sin línea')+'</div>';
   var tabla=function(tit,arr,motivo){
     if(!arr.length) return '';
-    var fs=arr.map(function(u){var g=u.g;return '<tr><td class="mono">'+esc(fmtCorto(g.fecha))+'</td><td>'+esc(g.tecMuestra)+'</td><td>'+esc(g.cliMuestra)+(g.centro?' <span class="dim">('+esc(g.centro)+')</span>':'')+'</td><td class="tar mono">'+g.imp.toFixed(2)+' €</td><td class="dim">'+esc(motivo(u))+'</td></tr>';}).join('');
-    return '<h4 style="margin:12px 0 4px">'+tit+' ('+arr.length+')</h4><div style="max-height:190px;overflow:auto"><table class="t"><thead><tr><th>Fecha</th><th>Técnico(s)</th><th>Cliente</th><th class="tar">Importe</th><th>Motivo</th></tr></thead><tbody>'+fs+'</tbody></table></div>';
+    var fs=arr.map(function(u){var g=u.g;return '<tr><td class="mono">'+esc(fmtCorto(g.fecha))+'</td><td>'+esc(g.tecMuestra)+'</td><td>'+esc(g.cliMuestra)+(g.centro?' <span class="dim">('+esc(g.centro)+')</span>':'')+'</td><td>'+esc(g.proy||'')+'</td><td class="tar mono">'+g.imp.toFixed(2)+' €</td><td class="dim">'+esc(motivo(u))+'</td></tr>';}).join('');
+    return '<h4 style="margin:12px 0 4px">'+tit+' ('+arr.length+')</h4><div style="max-height:190px;overflow:auto"><table class="t"><thead><tr><th>Fecha</th><th>Técnico(s)</th><th>Cliente</th><th>Proyecto</th><th class="tar">Importe</th><th>Motivo</th></tr></thead><tbody>'+fs+'</tbody></table></div>';
   };
   var body=head+tabla('No casadas — rellénalas a mano',noc,function(u){return u.err||'no existe esa línea en Planificación';})+tabla('Ambiguas — elige a mano',amb,function(u){return u.n+' líneas posibles';});
   openModal('<h3>Importar producción · '+esc(fmtCorto(d1))+' → '+esc(fmtCorto(d2))+'</h3><div class="mbody">'+body+'<div style="margin-top:14px;text-align:right"><button class="btn" onclick="A.exportInforme()">Exportar Excel</button> <button class="btn" onclick="A.imprimirInforme()">Imprimir</button> <button class="btn" onclick="closeModal()">Cerrar</button></div></div>');
@@ -2350,7 +2350,8 @@ A.importarProduccion=function(){
       g.porProy[pN]=(g.porProy[pN]||0)+imp;
       if(!g.porProyName[pN]) g.porProyName[pN]=(x.proyecto||'').trim();
     });
-    var _gmeta=function(g,imp,cliTxt){ return {fecha:g.fecha,tecMuestra:g.tecMuestra,cliMuestra:cliTxt||g.cliMuestra,centro:g.centro,imp:imp}; };
+    var _allProy=function(g){ return Object.keys(g.porProyName).map(function(p){return g.porProyName[p];}).filter(Boolean).join(' / '); };
+    var _gmeta=function(g,imp,proyTxt){ return {fecha:g.fecha,tecMuestra:g.tecMuestra,cliMuestra:g.cliMuestra,centro:g.centro,imp:imp,proy:proyTxt||''}; };
     var updates=[],amb=[],noc=[];
     Object.keys(groups).forEach(function(kk){
       var g=groups[kk];
@@ -2363,18 +2364,18 @@ A.importarProduccion=function(){
       });
       if(cand.length===1){
         // un solo destino: recibe el total del grupo (comportamiento de siempre, sin regresión)
-        updates.push({row:cand[0],proy:(cand[0].proyecto||'').trim(),g:_gmeta(g,g.imp)});
+        updates.push({row:cand[0],proy:(cand[0].proyecto||'').trim(),g:_gmeta(g,g.imp,_allProy(g))});
       } else if(cand.length>1){
         // varios proyectos el mismo día/cliente/técnico: reparte por proyecto
         Object.keys(g.porProy).forEach(function(pN){
           var pc=cand.filter(function(f){ return normNom(f.proyecto||'')===pN; });
-          var cliTxt=g.cliMuestra+' · '+(g.porProyName[pN]||'(sin proyecto)');
-          if(pc.length===1) updates.push({row:pc[0],proy:(pc[0].proyecto||'').trim(),g:_gmeta(g,g.porProy[pN],cliTxt)});
-          else if(pc.length>1) amb.push({g:_gmeta(g,g.porProy[pN],cliTxt),n:pc.length});
-          else noc.push({g:_gmeta(g,g.porProy[pN],cliTxt),err:'no hay línea del proyecto \"'+(g.porProyName[pN]||'')+'\" en Planificación'});
+          var pNom=g.porProyName[pN]||'(sin proyecto)';
+          if(pc.length===1) updates.push({row:pc[0],proy:(pc[0].proyecto||'').trim(),g:_gmeta(g,g.porProy[pN],pNom)});
+          else if(pc.length>1) amb.push({g:_gmeta(g,g.porProy[pN],pNom),n:pc.length});
+          else noc.push({g:_gmeta(g,g.porProy[pN],pNom),err:'no hay línea de ese proyecto en Planificación'});
         });
       } else {
-        noc.push({g:_gmeta(g,g.imp)});
+        noc.push({g:_gmeta(g,g.imp,_allProy(g))});
       }
     });
     (async function(){
