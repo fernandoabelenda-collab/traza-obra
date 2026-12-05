@@ -171,7 +171,7 @@ svg.ic{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;strok
   <aside class="rail">
     <div class="brand"><h1>TRAZA·OBRA</h1><span>Delegación 1110 · Cádiz · OCA Global</span></div>
     <nav class="nav" id="nav"></nav>
-    <div class="railfoot">Bloque 1 · v3 · <span id="stg">—</span></div>
+    <div class="railfoot">v55 · <span id="stg">—</span></div>
   </aside>
   <div class="wrap">
     <header class="top">
@@ -260,6 +260,7 @@ const DB={
         .select(CAMPOS)
         .order('fecha',{ascending:true})
         .order('creado_en',{ascending:true})
+        .order('id',{ascending:true})   // v55 TO-02: orden único; sin esto la paginación omite/duplica filas empatadas
         .range(desde, desde+PAG-1);
       if(error) throw error;
       const lote=data||[];
@@ -294,7 +295,7 @@ const DB={
     for(let i=0;i<200;i++){
       const {data,error}=await SB.from('informes')
         .select('num_informe,ot,cliente,proyecto,equipo,tecnica,inspector,fecha_inspeccion,enviado,fecha_envio,destino')
-        .order('fecha_inspeccion',{ascending:true}).range(desde,desde+PAG-1);
+        .order('fecha_inspeccion',{ascending:true}).order('num_informe',{ascending:true}).range(desde,desde+PAG-1);   // v55 TO-02
       if(error) throw error;
       const lote=data||[]; todo=todo.concat(lote);
       if(lote.length<PAG) break; desde+=PAG;
@@ -325,7 +326,9 @@ const DB={
     // Traemos por páginas hasta agotarla.
     const PAG=1000; let desde=0, todo=[];
     for(let i=0;i<200;i++){
-      const {data,error}=await SB.from('v_control_informes').select('*').range(desde,desde+PAG-1);
+      const {data,error}=await SB.from('v_control_informes').select('*')
+        .order('ot',{ascending:true}).order('tecnico',{ascending:true}).order('fecha_trabajo',{ascending:true})   // v55 TO-02: la vista no tenía orden
+        .range(desde,desde+PAG-1);
       if(error) throw error;
       const lote=data||[]; todo=todo.concat(lote);
       if(lote.length<PAG) break;
@@ -560,7 +563,13 @@ function calcFijas(cv){
   });
   return fijas;
 }
+/* v55 TO-01: nunca redibujar la rejilla mientras hay una celda en edición.
+   Redibujar destruía la casilla abierta: el navegador la cerraba (blur) y se guardaba
+   solo lo escrito hasta ese instante. El repintado se aplaza al terminar la edición. */
+let _pintaPend=false;
 function pintaFilas(){
+  if(editing){ _pintaPend=true; return; }
+  _pintaPend=false;
   const filas=filasDelAmbito(), cv=colsVis();
   const FIJ=calcFijas(cv);
   const tb=$('gb'); if(!tb) return;
@@ -625,7 +634,10 @@ function edita(){
     if(mv==='down'){ sel.r=Math.min(filasDelAmbito().length-1,sel.r+1); }
     if(mv==='right'){ sel.c=Math.min(colsVis().length-1,sel.c+1); }
     await setVal(f,col.k,v);
-    pintaSel(); const gw=$('gw'); if(gw) gw.focus();
+    if(_pintaPend && !editing) pintaFilas();   // v55 TO-01: aplicar repintado aplazado
+    pintaSel();
+    // v55 TO-01: si ya se está escribiendo en otra celda, NO mover el foco (le quitaba el foco y la cerraba a medias)
+    if(!editing){ const gw=$('gw'); if(gw) gw.focus(); }
   };
   el.addEventListener('blur',()=>commit());
   el.addEventListener('keydown',e=>{
@@ -646,11 +658,13 @@ async function setVal(f,k,v){
     if(v && !fechaValida(v)){ DB.unlock(f.id); toast('Fecha no válida o fuera de rango 2024–2030: <b>'+esc(v)+'</b>. No se ha guardado.'); return; } }
   else v=(v==null?'':v);
   const antes=f[k];
-  if(String(antes==null?'':antes)===String(v==null?'':v)) return;   // sin cambios
-  f[k]=v; inval(); pintaFilas();                                     // pintado optimista
+  if(String(antes==null?'':antes)===String(v==null?'':v)){ DB.unlock(f.id); return; }   // sin cambios (v55 TO-04: liberar bloqueo también aquí)
+  f[k]=v; inval(); pintaFilas();                                     // pintado optimista (se aplaza si hay otra celda en edición)
   try{
     const d=await DB.update(f.id,{[k]:v});
-    Object.assign(f,d); snapCelda(f.id,k,antes); inval(); pintaFilas(); refreshDL();
+    Object.assign(f,d);
+    { const cur=S.filas.find(x=>x.id===f.id); if(cur&&cur!==f) Object.assign(cur,d); }   // v55: el tiempo real pudo sustituir el objeto de la fila
+    snapCelda(f.id,k,antes); inval(); pintaFilas(); refreshDL();
   }catch(e){
     f[k]=antes; inval(); pintaFilas();                               // revertir
     toast('No se guardó: '+esc(errTxt(e)));
@@ -1845,7 +1859,9 @@ S.selPartes      = S.selPartes      || {};
    1) HELPERS COMPARTIDOS
    --------------------------------------------------------------------------- */
 /* Festivos nacionales + Andalucía 2026 (con nombre para "Horas extra") */
-var FEST_NOM={'2026-01-01':'Año Nuevo','2026-01-06':'Reyes','2026-02-28':'Día de Andalucía','2026-04-02':'Jueves Santo','2026-04-03':'Viernes Santo','2026-05-01':'Fiesta del Trabajo','2026-08-15':'Asunción','2026-10-12':'Fiesta Nacional','2026-11-02':'Todos los Santos','2026-12-07':'Constitución','2026-12-08':'Inmaculada','2026-12-25':'Navidad'};
+var FEST_NOM={'2026-01-01':'Año Nuevo','2026-01-06':'Reyes','2026-02-28':'Día de Andalucía','2026-04-02':'Jueves Santo','2026-04-03':'Viernes Santo','2026-05-01':'Fiesta del Trabajo','2026-08-15':'Asunción','2026-10-12':'Fiesta Nacional','2026-11-02':'Todos los Santos','2026-12-07':'Constitución','2026-12-08':'Inmaculada','2026-12-25':'Navidad',
+  /* v55 TO-12 · 2027: Decreto 84/2026 (BOJA 5/5/2026) y Resolución DGT 8/10/2026 (BOE 13/10/2026). Revisar cada año. */
+  '2027-01-01':'Año Nuevo','2027-01-06':'Reyes','2027-03-01':'Día de Andalucía (trasladado del 28/02)','2027-03-25':'Jueves Santo','2027-03-26':'Viernes Santo','2027-05-01':'Fiesta del Trabajo','2027-08-16':'Asunción (trasladada del 15/08)','2027-10-12':'Fiesta Nacional','2027-11-01':'Todos los Santos','2027-12-06':'Constitución','2027-12-08':'Inmaculada','2027-12-25':'Navidad'};
 function esFestNac(iso){ return FEST_NOM.hasOwnProperty(iso); }
 
 /* Hora de inicio a partir del horario (HH:MM) */
