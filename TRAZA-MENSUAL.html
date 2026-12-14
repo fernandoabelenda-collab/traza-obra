@@ -324,9 +324,11 @@ function calcula(){
   // nombre planificación -> idEmpleado
   const nameToId=MAP;
   // preparar acumuladores por técnico de lista
-  const acc={}; LISTA.forEach(L=>{ acc[L.id]={L,dias:{},vac:new Set(),txt:new Set()}; });
+  const acc={}; LISTA.forEach(L=>{ acc[L.id]={L,dias:{},vac:new Set(),txt:new Set(),die:new Set()}; });
   DATA.rows.forEach(r=>{
     const tipo=(r.tipo||''); const fecha=String(r.fecha).slice(0,10);
+    // DIETA: cuenta 1 por día con dieta=1, sea cual sea el tipo (a prueba de que un tipo se "escape" del cálculo)
+    if(String(r.dieta||'')==='1'){ splitTecnicos(r.tecnicos).forEach(pn=>{ const id=nameToId[pn]; if(id&&acc[id]) acc[id].die.add(fecha); }); }
     if(esProd(tipo)){
       const ph=parseHorario(r.horario);
       splitTecnicos(r.tecnicos).forEach(pn=>{
@@ -392,7 +394,7 @@ function calcula(){
     const lvNeto=r2(Math.max(lvBruto-_comp,0)); const txtFalta=r2(_need);
     return {id:L.id,nombre:L.nombre,fila:L.fila,dias,vac,txt,
       tot:{ord:r2(tOrd),lv:lvNeto,lvBruto:lvBruto,txtComp:r2(_comp),txtDias:txt.length,txtFalta:txtFalta,txtNote:_note,
-            sab:r2(tSab),dom:r2(tDom),floc:r2(tFloc),fest:tFest,die:tDie,vac:vac.length,
+            sab:r2(tSab),dom:r2(tDom),floc:r2(tFloc),fest:tFest,die:(A.die?A.die.size:tDie),vac:vac.length,
             diasLab:dias.filter(d=>d.ord>0).length}};
   });
 }
@@ -415,6 +417,22 @@ function pintaPreview(){
   let av='';
   if(sinAsig.length) av+='<div class="pill p-warn" style="display:block;margin-bottom:6px">Nombres de planificación sin asignar ('+sinAsig.length+'): '+esc(sinAsig.join(', '))+'. Ve al paso 3 para asignarlos.</div>';
   if(sinPlan.length) av+='<div class="pill p-dim" style="display:block;margin-bottom:6px">Técnicos de tu lista sin datos este mes ('+sinPlan.length+'): '+esc(sinPlan.join(', '))+'. Quedan a 0.</div>';
+  // ===== COMPROBACIÓN AUTOMÁTICA (guardarraíl anti-errores de pago) — se ejecuta en cada Autorrellenar =====
+  (function(){
+    var hpind=function(t){ return esProd(t) || ['FESTIVO','FORMACION','INTERNO','DESPLAZAMIENTO','OFICINA','GUARDIA'].some(function(c){return norm(t).indexOf(norm(c))>=0;}); };
+    var perdidas=[], dietaRev=[], nDie=0, diaSet={};
+    (DATA.rows||[]).forEach(function(r){
+      var t=(r.tipo||'').trim(), f=String(r.fecha).slice(0,10);
+      var ph=parseHorario(r.horario); var horas=(ph&&ph.franjas&&ph.franjas.length)?unionH(ph.franjas).h:0;
+      if(horas>0 && !hpind(t)) perdidas.push(f+' · '+(r.tecnicos||'')+' · '+t+' ('+r2(horas)+' h)');
+      if(String(r.dieta||'')==='1'){ var k=f+'|'+(r.tecnicos||''); if(!diaSet[k]){diaSet[k]=1;nDie++;} var n=norm(t); if(n.indexOf('VACAC')>=0||n.indexOf('BAJA')>=0) dietaRev.push(f+' · '+(r.tecnicos||'')+' · '+t); }
+    });
+    var chk='';
+    if(perdidas.length) chk+='<div class="pill p-warn" style="display:block;margin-bottom:6px"><b>⚠ Comprobación: '+perdidas.length+' línea(s) con HORAS que el parte NO contabiliza</b> (no se pagarían): '+esc(perdidas.slice(0,15).join('  |  '))+(perdidas.length>15?' …':'')+'</div>';
+    if(dietaRev.length) chk+='<div class="pill p-warn" style="display:block;margin-bottom:6px"><b>Dietas en días de baja/vacaciones</b> (revisar '+dietaRev.length+'): '+esc(dietaRev.slice(0,15).join('  |  '))+(dietaRev.length>15?' …':'')+'</div>';
+    if(!perdidas.length && !dietaRev.length) chk+='<div class="pill p-ok" style="display:block;margin-bottom:6px">✓ Comprobación OK · '+nDie+' dietas contabilizadas · todas las líneas con horas se pagan</div>';
+    av = chk + av;
+  })();
   $('avisos').innerHTML=av;
   $('cardRes').classList.remove('hid');
 }
